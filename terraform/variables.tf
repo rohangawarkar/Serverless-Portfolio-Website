@@ -18,3 +18,9 @@ variable "environment" {
   type        = string
   description = "Environment name"
 }
+
+variable "lambda_log_retention_days" {
+  type       = number
+  description = "Number of days to retain Lambda logs"
+  default     = 14
+}

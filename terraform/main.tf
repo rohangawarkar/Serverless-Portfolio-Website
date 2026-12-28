@@ -75,3 +75,83 @@ resource "aws_s3_bucket_policy" "site" {
   bucket = aws_s3_bucket.site.id
   policy = data.aws_iam_policy_document.s3_policy.json
 }
+
+resource "aws_dynamodb_table" "visitors" {
+  name = "${var.project_name}-${var.environment}-visitors"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key = "id"
+  attribute { 
+    name = "id" 
+    type = "S" 
+  }
+  server_side_encryption { enabled = true }
+  point_in_time_recovery { enabled = true }
+}
+
+data "aws_iam_policy_document" "lambda_assume_role" {
+  statement {
+    effect = "Allow"
+    actions = ["sts:AssumeRole"]
+    principals {
+      type = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+locals {
+  lambda_name = "${var.project_name}-${var.environment}-visitor-counter"
+}
+
+resource "aws_iam_role" "visitor_lambda" {
+  name = "${local.lambda_name}-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+}
+
+data "aws_iam_policy_document" "lambda_permissions" {
+  statement {
+    sid = "UpdateVisitorCounter"
+    effect = "Allow"
+    actions = ["dynamodb:UpdateItem"]
+    resources = [aws_dynamodb_table.visitors.arn]
+  }
+  statement {
+    sid = "WriteLambdaLogs"
+    effect = "Allow"
+    actions = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.visitor_lambda.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "visitor_lambda" {
+  name = "${local.lambda_name}-policy"
+  role = aws_iam_role.visitor_lambda.id
+  policy = data.aws_iam_policy_document.lambda_permissions.json
+}
+
+resource "aws_cloudwatch_log_group" "visitor_lambda" {
+  name = "/aws/lambda/${local.lambda_name}"
+  retention_in_days = var.lambda_log_retention_days
+}
+
+data "archive_file" "visitor_lambda_zip" {
+  type        = "zip"
+  source_file = "${path.module}/../backend/lambda-function.py"
+  output_path = "${path.module}/visitor_counter.zip"
+}
+
+resource "aws_lambda_function" "visitor_counter" {
+  function_name = local.lambda_name
+  role = aws_iam_role.visitor_lambda.arn
+  handler = "lambda_function.lambda_handler"
+  runtime = "python3.12"
+  filename = data.archive_file.visitor_lambda_zip.output_path
+  source_code_hash = data.archive_file.visitor_lambda_zip.output_base64sha256
+  timeout = 10
+  memory_size = 128
+  environment {
+    variables = { TABLE_NAME = aws_dynamodb_table.visitors.name }
+  }
+  depends_on = [aws_iam_role_policy.visitor_lambda, aws_cloudwatch_log_group.visitor_lambda]
+}
+
