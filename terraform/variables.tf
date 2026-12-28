@@ -24,3 +24,9 @@ variable "lambda_log_retention_days" {
   description = "Number of days to retain Lambda logs"
   default     = 14
 }
+
+variable "cors_allowed_origins" {
+  type        = list(string)
+  description = "List of allowed origins for CORS"
+  default     = ["*"]
+}

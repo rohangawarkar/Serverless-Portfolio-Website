@@ -7,9 +7,9 @@ table = boto3.resource('dynamodb').Table(os.environ['DYNAMODB_TABLE'])
 def lambda_handler(event, context):
     result = table.update_item(
         Key={
-            'id': event['id']
+            'id': 'total_visitors'
         },
-        UpdateExpression='ADD #count = :increment',
+        UpdateExpression='ADD #count :increment',
         ExpressionAttributeNames={
             '#count': 'count'
         },

@@ -150,8 +150,47 @@ resource "aws_lambda_function" "visitor_counter" {
   timeout = 10
   memory_size = 128
   environment {
-    variables = { TABLE_NAME = aws_dynamodb_table.visitors.name }
+    variables = { DYNAMODB_TABLE = aws_dynamodb_table.visitors.name }
   }
   depends_on = [aws_iam_role_policy.visitor_lambda, aws_cloudwatch_log_group.visitor_lambda]
 }
 
+resource "aws_apigatewayv2_api" "visitor" {
+  name = "${var.project_name}-${var.environment}-visitor-api"
+  protocol_type = "HTTP"
+  cors_configuration {
+    allow_headers = ["content-type"]
+    allow_methods = ["GET", "OPTIONS"]
+    allow_origins = var.cors_allowed_origins
+    max_age = 300
+  }
+}
+
+resource "aws_apigatewayv2_integration" "visitor_lambda" {
+  api_id = aws_apigatewayv2_api.visitor.id
+  integration_type = "AWS_PROXY"
+  integration_uri = aws_lambda_function.visitor_counter.invoke_arn
+  integration_method = "POST"
+  payload_format_version = "2.0"
+  timeout_milliseconds = 10000
+}
+
+resource "aws_apigatewayv2_route" "visitor_route" {
+  api_id = aws_apigatewayv2_api.visitor.id
+  route_key = "GET /visitors"
+  target = "integrations/${aws_apigatewayv2_integration.visitor_lambda.id}"
+}
+
+resource "aws_apigatewayv2_stage" "visitor_stage" {
+  api_id = aws_apigatewayv2_api.visitor.id
+  name = "$default"
+  auto_deploy = true
+}
+
+resource "aws_lambda_permission" "apigw_lambda" {
+  statement_id = "AllowAPIGatewayInvoke"
+  action = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.visitor_counter.function_name
+  principal = "apigateway.amazonaws.com"
+  source_arn = "${aws_apigatewayv2_api.visitor.execution_arn}/*/*"
+}

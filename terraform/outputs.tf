@@ -7,3 +7,6 @@ output "website_url" {
 output "cloudfront_distribution_id" {
   value = aws_cloudfront_distribution.s3_distribution.id
 }
+output "visitor_api_url" {
+  value = "${aws_apigatewayv2_api.visitor.api_endpoint}/visitors"
+}
