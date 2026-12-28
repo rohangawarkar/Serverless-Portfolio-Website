@@ -36,3 +36,5 @@ terraform.rc
 *.tfplan
 *.plan
 
+# zip files
+visitor_counter.zip
